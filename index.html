@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SUGAR BATTLE</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;padding:20px;
+  background:#101827;color:white;
+  font-family:Arial,sans-serif;text-align:center
+}
+.container{max-width:460px;margin:30px auto}
+h1{color:#facc15;font-size:36px}
+.card{
+  background:#1e293b;padding:22px;
+  border-radius:18px;margin:18px 0
+}
+input{
+  width:100%;padding:15px;border:0;
+  border-radius:10px;margin:12px 0;
+  font-size:17px;text-align:center
+}
+button{
+  width:100%;padding:14px;border:0;
+  border-radius:10px;margin:7px 0;
+  font-size:17px;font-weight:bold;cursor:pointer
+}
+button:disabled{opacity:.5;cursor:wait}
+.yellow{background:#facc15;color:#111827}
+.green{background:#16a34a;color:white}
+.red{background:#dc2626;color:white}
+.gray{background:#475569;color:white}
+.muted{color:#cbd5e1}
+.player{
+  display:flex;justify-content:space-between;
+  padding:13px;margin:8px 0;
+  background:#334155;border-radius:10px
+}
+.hidden{display:none}
+.small{font-size:13px;color:#94a3b8}
+#message{min-height:24px}
+</style>
+</head>
+<body>
+<div class="container">
+
+<h1>🍬 SUGAR BATTLE</h1>
+<p class="muted">تحدي بلا سكر — شكون غادي يربح؟</p>
+
+<div class="card" id="loginBox">
+  <h2>تسجيل الدخول</h2>
+  <p class="muted">دخل الكود الشخصي ديالك</p>
+  <input id="code" type="password" placeholder="كود الدخول">
+  <button class="yellow" id="loginBtn" onclick="login()">دخول</button>
+  <p id="loginMessage"></p>
+</div>
+
+<div id="gameBox" class="hidden">
+
+  <div class="card">
+    <h2>مرحبا <span id="playerName"></span> 👋</h2>
+    <p class="muted">واش كلّيتي السكر اليوم؟</p>
+
+    <button class="green" id="noSugarBtn" onclick="vote(false)">
+      ✅ ما كلّيتش السكر
+    </button>
+
+    <button class="red" id="sugarBtn" onclick="vote(true)">
+      🍰 كلّيت السكر
+    </button>
+
+    <p id="message"></p>
+  </div>
+
+  <div class="card">
+    <h2>🏆 الترتيب</h2>
+    <div id="leaderboard">جاري التحميل...</div>
+    <button class="yellow" onclick="loadLeaderboard()">
+      تحديث الترتيب
+    </button>
+  </div>
+
+  <button class="gray" onclick="logout()">تسجيل الخروج</button>
+</div>
+
+<p class="small">SUGAR BATTLE © 2026</p>
+</div>
+
+<script>
+const SUPABASE_URL =
+"https://dndepauksubvejffqbbs.supabase.co";
+
+const SUPABASE_ANON_KEY =
+"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRuZGVwYXVrc3VidmVqZmZxYmJzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY3NTYyODYsImV4cCI6MjExMjMzMjI4Nn0.56sW6YEZ2iq4PIFSncnyo00oFm_dWThUph6-Mi8RLag";
+
+const db = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_ANON_KEY
+);
+
+let token = localStorage.getItem("sugar_token");
+let name = localStorage.getItem("sugar_name");
+
+function showGame(){
+  document.getElementById("loginBox").classList.add("hidden");
+  document.getElementById("gameBox").classList.remove("hidden");
+  document.getElementById("playerName").textContent = name;
+  loadLeaderboard();
+}
+
+async function login(){
+  const code = document.getElementById("code").value.trim();
+  const message = document.getElementById("loginMessage");
+  const btn = document.getElementById("loginBtn");
+
+  if(!code){
+    message.textContent = "دخل الكود ديالك";
+    return;
+  }
+
+  btn.disabled = true;
+  message.textContent = "جاري التحقق...";
+
+  try{
+    const {data,error} = await db.rpc("player_login",{
+      p_code:code
+    });
+
+    if(error) throw error;
+
+    const player = Array.isArray(data) ? data[0] : data;
+
+    if(!player || !player.access_token){
+      message.textContent = "الكود غير صحيح";
+      return;
+    }
+
+    token = player.access_token;
+    name = player.participant_name;
+
+    localStorage.setItem("sugar_token",token);
+    localStorage.setItem("sugar_name",name);
+
+    document.getElementById("code").value = "";
+    message.textContent = "";
+    showGame();
+
+  }catch(error){
+    message.textContent = "خطأ: " + error.message;
+  }finally{
+    btn.disabled = false;
+  }
+}
+
+async function vote(ateSugar){
+  const message = document.getElementById("message");
+  const buttons = [
+    document.getElementById("noSugarBtn"),
+    document.getElementById("sugarBtn")
+  ];
+
+  buttons.forEach(b=>b.disabled=true);
+  message.textContent = "جاري تسجيل التصويت...";
+
+  try{
+    const {error} = await db.rpc("submit_vote",{
+      p_token:token,
+      p_ate_sugar:ateSugar
+    });
+
+    if(error) throw error;
+
+    message.textContent = ateSugar
+      ? "تم تسجيل أنك أكلت السكر 🍰"
+      : "تم تسجيل أنك لم تأكل السكر ✅";
+
+    await loadLeaderboard();
+
+  }catch(error){
+    message.textContent = "تعذر التصويت: " + error.message;
+  }finally{
+    buttons.forEach(b=>b.disabled=false);
+  }
+}
+
+async function loadLeaderboard(){
+  const box = document.getElementById("leaderboard");
+  box.textContent = "جاري تحميل الترتيب...";
+
+  try{
+    const {data,error} = await db.rpc("get_leaderboard");
+
+    if(error) throw error;
+
+    box.replaceChildren();
+
+    if(!data || data.length===0){
+      box.textContent = "لا توجد نتائج بعد";
+      return;
+    }
+
+    const sorted = [...data].sort(
+      (a,b)=>Number(b.points)-Number(a.points)
+    );
+
+    sorted.forEach((player,index)=>{
+      const row = document.createElement("div");
+      row.className = "player";
+
+      const playerName = document.createElement("span");
+      playerName.textContent =
+        (index+1)+". "+player.player_name;
+
+      const score = document.createElement("strong");
+      score.textContent = player.points+" نقطة";
+
+      row.append(playerName,score);
+      box.appendChild(row);
+    });
+
+  }catch(error){
+    box.textContent = "خطأ في الترتيب: "+error.message;
+  }
+}
+
+function logout(){
+  localStorage.removeItem("sugar_token");
+  localStorage.removeItem("sugar_name");
+  token = null;
+  name = null;
+  location.reload();
+}
+
+if(token && name){
+  showGame();
+}
+</script>
+</body>
+</html>
